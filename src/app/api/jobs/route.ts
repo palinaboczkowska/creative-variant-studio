@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { currentUser } from "@/lib/auth";
+import { clientIp, takeJobSlot } from "@/lib/rate-limit";
 import { LANGUAGES } from "@/lib/formats";
 import { createJob } from "@/lib/jobs";
-import { listJobs, saveJob } from "@/lib/store";
+import { listJobsBy, saveJob } from "@/lib/store";
 import { parseProducts } from "@/lib/validate";
 
 const Body = z.object({
@@ -25,11 +27,22 @@ export async function POST(request: Request) {
     return Response.json({ error: `Max ${MAX_PRODUCTS} products per job` }, { status: 400 });
   }
 
+  // Counted only for valid requests, right before the Claude calls start.
+  const user = (await currentUser(request)) ?? clientIp(request);
+  const slot = takeJobSlot(user);
+  if (!slot.ok) {
+    return Response.json(
+      { error: `You have reached 10 jobs per hour. Try again in ${slot.minutesLeft} minutes.` },
+      { status: 429 },
+    );
+  }
+
   try {
     const job = await createJob(products, parsed.data.languages, {
       tone: parsed.data.tone,
       bannedWords: parsed.data.bannedWords,
     });
+    job.createdBy = user;
     await saveJob(job);
     return Response.json(job, { status: 201 });
   } catch (err) {
@@ -38,6 +51,18 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
-  return Response.json(await listJobs());
+// The signed-in person's own jobs, as a short summary for the history list.
+export async function GET(request: Request) {
+  const user = (await currentUser(request)) ?? clientIp(request);
+  const jobs = await listJobsBy(user);
+  return Response.json(
+    jobs.map((j) => ({
+      id: j.id,
+      createdAt: j.createdAt,
+      products: [...new Set(j.variants.map((v) => v.product.name))],
+      languages: j.languages,
+      variants: j.variants.length,
+      approved: j.variants.filter((v) => v.status === "approved").length,
+    })),
+  );
 }

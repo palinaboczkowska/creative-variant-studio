@@ -37,16 +37,13 @@ export async function getJob(id: string): Promise<Job | null> {
   return snap.exists ? (snap.data() as Job) : null;
 }
 
-export async function listJobs(limit = 10): Promise<Job[]> {
-  if (!useFirestore)
-    return [...memory.values()]
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
-  const snap = await collection()
-    .orderBy("createdAt", "desc")
-    .limit(limit)
-    .get();
-  return snap.docs.map((d) => d.data() as Job);
+// One person's jobs, newest first. Sorted here instead of in the query so
+// Firestore does not need a composite index.
+export async function listJobsBy(user: string, limit = 20): Promise<Job[]> {
+  const all = useFirestore
+    ? (await collection().where("createdBy", "==", user).get()).docs.map((d) => d.data() as Job)
+    : [...memory.values()].filter((j) => j.createdBy === user);
+  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 }
 
 // Images are stored as data URLs in their own documents, one per image,

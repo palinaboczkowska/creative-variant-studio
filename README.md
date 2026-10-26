@@ -23,6 +23,19 @@ Designer edits / approves  →  PATCH / POST /api/jobs/:id/variants/:variantId  
 
 The model does the creative part. Deterministic code decides what is allowed to ship.
 
+## Sign-in
+
+Sign-in was added in two steps.
+
+1. **Name + team password.** `src/proxy.ts` runs before every page and API call and checks a signed, HttpOnly cookie (`src/lib/auth.ts`). Without it, pages redirect to `/login` and the API returns 401. The password is in Secret Manager (`app-password`). Without `APP_PASSWORD` (local development, CI) sign-in is off.
+2. **Google sign-in (IAP).** A separate Cloud Run service, `creative-variant-studio-google`, runs the same code behind Identity-Aware Proxy (`add-google-login.sh`). The app reads the verified email from IAP when `TRUST_IAP` is set. The project has no Workspace organisation, so IAP uses a custom OAuth client (`connect-oauth-client.sh`).
+
+Either way, `currentUser()` is the one place the app gets the person from. It is used for:
+
+- **Named approvals:** each approval stores `approvedBy` and `approvedAt`; editing a variant clears them.
+- **My jobs:** each job stores `createdBy`, and the list shows the signed-in person's own jobs.
+- **Cost limit:** max 10 jobs per person per hour (`src/lib/rate-limit.ts`). Sign-in locks for 15 minutes after 5 failed attempts from one IP. Both counters are in memory, so each instance counts on its own; a shared store (Firestore, Redis) would make them exact.
+
 ## Formats
 
 | Format | Size | Headline max | CTA max |
@@ -68,5 +81,7 @@ gcloud run deploy creative-variant-studio --source . --region europe-north1 \
 
 - Render the banners to real images (PNG/HTML5) so they can be dropped into an ad server
 - Read products from a Google Sheet or a feed URL instead of pasted text
-- Sign-in, so approvals are tied to a named reviewer
+- Google sign-in only, retiring the shared password
+- Move rate-limit counters to a shared store, and track cost per job and user
+- A team view next to "My jobs"
 - Pub/Sub queue for large feeds, so a job with hundreds of products doesn't run inside one request

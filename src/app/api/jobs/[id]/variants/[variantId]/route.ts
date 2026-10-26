@@ -2,6 +2,7 @@ import { z } from "zod";
 import { FORMAT_IDS, MAX_SIZE, MIN_SIZE, resolveFormat } from "@/lib/formats";
 import { getImage, getJob, saveJob } from "@/lib/store";
 import { checkCopy } from "@/lib/validate";
+import { currentUser } from "@/lib/auth";
 
 type Params = { params: Promise<{ id: string; variantId: string }> };
 
@@ -14,7 +15,7 @@ async function findVariant({ params }: Params) {
 
 // A human approves each variant. Flagged variants cannot be approved
 // until their copy passes every check.
-export async function POST(_request: Request, ctx: Params) {
+export async function POST(request: Request, ctx: Params) {
   const { job, variant } = await findVariant(ctx);
   if (!job || !variant)
     return Response.json({ error: "Not found" }, { status: 404 });
@@ -26,6 +27,8 @@ export async function POST(_request: Request, ctx: Params) {
   }
 
   variant.status = "approved";
+  variant.approvedBy = (await currentUser(request)) ?? "Unknown";
+  variant.approvedAt = new Date().toISOString();
   await saveJob(job);
   return Response.json(variant);
 }
@@ -102,6 +105,8 @@ export async function PATCH(request: Request, ctx: Params) {
   variant.status = variant.checks.every((c) => c.ok)
     ? "needs-review"
     : "flagged";
+  delete variant.approvedBy;
+  delete variant.approvedAt;
   await saveJob(job);
   return Response.json(variant);
 }

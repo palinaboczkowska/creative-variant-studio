@@ -57,6 +57,9 @@ export interface Variant {
   copy: Copy;
   checks: Check[];
   status: VariantStatus;
+  // Who approved the variant and when. Cleared when the variant is edited.
+  approvedBy?: string;
+  approvedAt?: string;
   // Per-variant changes a designer made on top of the shared brand style.
   style?: StyleOverride;
   favorite?: boolean;
@@ -72,4 +75,6 @@ export interface Job {
   languages: string[];
   variants: Variant[];
   source: "claude" | "demo";
+  // The signed-in person who generated the job.
+  createdBy?: string;
 }

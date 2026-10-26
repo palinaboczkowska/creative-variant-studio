@@ -7,6 +7,6 @@ gcloud run deploy creative-variant-studio \
   --source . \
   --region europe-north1 \
   --allow-unauthenticated \
-  --set-secrets=ANTHROPIC_API_KEY=anthropic-key:latest \
+  --set-secrets=ANTHROPIC_API_KEY=anthropic-key:latest,APP_PASSWORD=app-password:latest \
   --memory=1Gi \
   --quiet

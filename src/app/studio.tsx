@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FORMATS,
   LANGUAGES,
@@ -37,6 +37,15 @@ const SAMPLE_PRODUCTS = `Rain Jacket; 899 kr; Waterproof, 2 colours
 Wool Beanie; 249 kr; Merino wool
 Trail Boots; 1299 kr; Grippy sole, sizes 36-46`;
 
+type JobSummary = {
+  id: string;
+  createdAt: string;
+  products: string[];
+  languages: string[];
+  variants: number;
+  approved: number;
+};
+
 type Filter = "all" | "favorites" | "flagged" | "needs-review" | "approved";
 
 export default function Studio() {
@@ -49,6 +58,34 @@ export default function Studio() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [bannerStyle, setBannerStyle] = useState<BannerStyle>(DEFAULT_STYLE);
+  const [user, setUser] = useState<string | null>(null);
+  const [signedInVia, setSignedInVia] = useState<"iap" | "password" | null>(null);
+  const [history, setHistory] = useState<JobSummary[]>([]);
+
+  function loadHistory() {
+    fetch("/api/jobs")
+      .then((res) => (res.ok ? res.json() : []))
+      .then(setHistory)
+      .catch(() => {});
+  }
+
+  async function openJob(id: string) {
+    const res = await fetch(`/api/jobs/${id}`);
+    if (!res.ok) return setError("Could not open the job");
+    setJob(await res.json());
+    setFilter("all");
+  }
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((res) => res.json())
+      .then((me: { name: string | null; via: "iap" | "password" | null }) => {
+        setUser(me.name);
+        setSignedInVia(me.via);
+      })
+      .catch(() => {});
+    loadHistory();
+  }, []);
 
   function toggleLanguage(lang: string) {
     setLanguages((prev) =>
@@ -77,6 +114,7 @@ export default function Studio() {
       if (!res.ok) throw new Error(data.error ?? "Something went wrong");
       setJob(data);
       setFilter("all");
+      loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -179,6 +217,21 @@ export default function Studio() {
           Claude writes ad copy for every product, language and format. Normal
           code checks it. A person approves it.
         </p>
+        {user && (
+          // IAP clears its own sign-in cookie when a page is loaded with
+          // gcp-iap-mode=CLEAR_LOGIN_COOKIE, so its sign-out is a plain GET.
+          <form
+            method={signedInVia === "iap" ? "get" : "post"}
+            action={signedInVia === "iap" ? "/" : "/api/logout"}
+            className={styles.signedIn}
+          >
+            Signed in as <b>{user}</b>
+            {signedInVia === "iap" && (
+              <input type="hidden" name="gcp-iap-mode" value="CLEAR_LOGIN_COOKIE" />
+            )}
+            {signedInVia && <button type="submit">Sign out</button>}
+          </form>
+        )}
       </header>
 
       <section className={styles.form}>
@@ -232,6 +285,28 @@ export default function Studio() {
         </button>
         {error && <p className={styles.error}>{error}</p>}
       </section>
+
+      {history.length > 0 && (
+        <section className={styles.form}>
+          <h2 className={styles.step}>My jobs</h2>
+          <ul className={styles.history}>
+            {history.map((h) => (
+              <li key={h.id}>
+                <button
+                  className={job?.id === h.id ? styles.historyOn : undefined}
+                  onClick={() => openJob(h.id)}
+                >
+                  <b>{new Date(h.createdAt).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" })}</b>
+                  <span>{h.products.join(", ")}</span>
+                  <span>
+                    {h.languages.join(", ")} · {h.approved}/{h.variants} approved
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <StylePanel value={bannerStyle} onChange={setBannerStyle} />
 
@@ -723,7 +798,9 @@ function VariantCard({
               </p>
             )}
             {variant.status === "approved" && (
-              <p className={styles.approved}>Approved</p>
+              <p className={styles.approved}>
+                Approved{variant.approvedBy ? ` by ${variant.approvedBy}` : ""}
+              </p>
             )}
             <div className={styles.actions}>
               {variant.status === "needs-review" && (
