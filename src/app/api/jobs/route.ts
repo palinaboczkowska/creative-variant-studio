@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { currentUser } from "@/lib/auth";
-import { clientIp, takeJobSlot } from "@/lib/rate-limit";
+import { clientIp, MAX_JOBS_PER_HOUR, takeJobSlot } from "@/lib/rate-limit";
 import { LANGUAGES } from "@/lib/formats";
 import { createJob } from "@/lib/jobs";
 import { listJobsBy, saveJob } from "@/lib/store";
@@ -29,10 +29,10 @@ export async function POST(request: Request) {
 
   // Counted only for valid requests, right before the Claude calls start.
   const user = (await currentUser(request)) ?? clientIp(request);
-  const slot = takeJobSlot(user);
+  const slot = await takeJobSlot(user);
   if (!slot.ok) {
     return Response.json(
-      { error: `You have reached 10 jobs per hour. Try again in ${slot.minutesLeft} minutes.` },
+      { error: `You have reached ${MAX_JOBS_PER_HOUR} jobs per hour. Try again in ${slot.minutesLeft} minutes.` },
       { status: 429 },
     );
   }

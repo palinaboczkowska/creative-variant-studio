@@ -34,7 +34,7 @@ Either way, `currentUser()` is the one place the app gets the person from. It is
 
 - **Named approvals:** each approval stores `approvedBy` and `approvedAt`; editing a variant clears them.
 - **My jobs:** each job stores `createdBy`, and the list shows the signed-in person's own jobs.
-- **Cost limit:** max 10 jobs per person per hour (`src/lib/rate-limit.ts`). Sign-in locks for 15 minutes after 5 failed attempts from one IP. Both counters are in memory, so each instance counts on its own; a shared store (Firestore, Redis) would make them exact.
+- **Cost limit:** max 10 jobs per person per hour (`src/lib/rate-limit.ts`). Sign-in locks for 15 minutes after 5 failed attempts from one IP. Both counters live in Redis when `REDIS_URL` is set, so every instance shares them (`src/lib/counter-store.ts`). If Redis stops answering, the app logs it and counts in memory until Redis is back, so nobody gets locked out by an outage. Without `REDIS_URL` the counters are in memory and each instance counts on its own.
 
 ## Formats
 
@@ -54,7 +54,8 @@ Either way, `currentUser()` is the one place the app gets the person from. It is
 - Next.js 16 (App Router) with React 19 and TypeScript
 - Anthropic SDK, model `claude-opus-5`, structured JSON output
 - Google Cloud Run for hosting, Firestore for jobs, Secret Manager for the API key
-- Vitest for the validation rules, GitHub Actions for lint, typecheck, test and build
+- Redis for the rate-limit counters, Docker and docker compose for running it all locally
+- Vitest for the validation rules and the counters (the Redis tests run against a real Redis in CI), GitHub Actions for lint, typecheck, test, build and the Docker image
 
 ## Run locally
 
@@ -66,6 +67,14 @@ npm test
 ```
 
 Locally, jobs are kept in memory. On Cloud Run they are stored in Firestore.
+
+### With Docker
+
+```bash
+docker compose up --build      # app on http://localhost:3001, Redis next to it
+```
+
+The Dockerfile builds in three stages and runs Next.js in `standalone` mode as a non-root user, so the image holds only the server and the files it uses. `ANTHROPIC_API_KEY` and `APP_PASSWORD` are read from your shell or a `.env` file.
 
 ## Deploy to Google Cloud Run
 
@@ -82,6 +91,7 @@ gcloud run deploy creative-variant-studio --source . --region europe-north1 \
 - Render the banners to real images (PNG/HTML5) so they can be dropped into an ad server
 - Read products from a Google Sheet or a feed URL instead of pasted text
 - Google sign-in only, retiring the shared password
-- Move rate-limit counters to a shared store, and track cost per job and user
+- Track cost per job and user
+- A managed Redis in production (Memorystore) so the shared counters also apply on Cloud Run
 - A team view next to "My jobs"
 - Pub/Sub queue for large feeds, so a job with hundreds of products doesn't run inside one request

@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.github
+coverage
+*.log
+.env*
+tsconfig.tsbuildinfo
+*.sh
+Dockerfile
+docker-compose.yml
