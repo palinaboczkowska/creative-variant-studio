@@ -5,7 +5,7 @@ import { createSession, passwordMatches, SESSION_COOKIE, sessionMaxAge } from "@
 // that holds their name; on failure they go back to the form.
 export async function POST(request: Request) {
   const ip = clientIp(request);
-  if (isBlocked(ip)) {
+  if (await isBlocked(ip)) {
     return new Response(null, { status: 303, headers: { Location: "/login?error=locked" } });
   }
 
@@ -14,11 +14,11 @@ export async function POST(request: Request) {
   const password = String(form.get("password") ?? "");
 
   if (!name || !passwordMatches(password)) {
-    recordFailure(ip);
+    await recordFailure(ip);
     return new Response(null, { status: 303, headers: { Location: "/login?error=1" } });
   }
 
-  clearFailures(ip);
+  await clearFailures(ip);
   // Cloud Run ends HTTPS before the app, so the original protocol is in a header.
   const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
   const secure = proto === "https" ? "; Secure" : "";
