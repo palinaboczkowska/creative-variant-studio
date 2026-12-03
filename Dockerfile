@@ -14,7 +14,9 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# public/ is empty and git does not keep empty folders, so it is missing in a
+# fresh checkout. Create it so the copy in the last stage always works.
+RUN mkdir -p public && npm run build
 
 # 3. Run it as a non-root user.
 FROM node:24-alpine AS run
